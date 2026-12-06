@@ -7,6 +7,7 @@ from pathlib import Path
 import plistlib
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 
 from oauth_config import validate_application
 
@@ -28,7 +29,11 @@ try:
 except (OSError, ValueError) as exc:
     parser.error(str(exc))
 args.output.mkdir(parents=True, exist_ok=True)
-app = args.output.resolve() / "PortfolioPerformancePE.app"
+branding = json.loads((args.branding / "manifest.json").read_text()) if args.branding else {}
+base_version = ET.parse(module / "name.abuchen.portfolio.pe.product").getroot().attrib["version"]
+fork_version = f"{base_version}-r{branding['revision']}" if "revision" in branding else None
+app_name = f"PortfolioPerformanceFork-{fork_version}" if fork_version else "PortfolioPerformancePE"
+app = args.output.resolve() / f"{app_name}.app"
 if app.exists():
     parser.error(f"Refusing to overwrite {app}; use a new output directory")
 shutil.copytree(products[0].parent.parent, app, symlinks=True)
@@ -52,7 +57,11 @@ plist["CFBundleIdentifier"] = "name.abuchen.portfolio.pe"
 plist["CFBundleName"] = "Portfolio Performance PE"
 plist["CFBundleDisplayName"] = "Portfolio Performance PE"
 if args.branding:
-    branding = json.loads((args.branding / "manifest.json").read_text())
+    if fork_version:
+        display_name = f"Portfolio Performance Fork {fork_version}"
+        plist["CFBundleName"] = display_name
+        plist["CFBundleDisplayName"] = display_name
+        plist["CFBundleShortVersionString"] = base_version
     icon = app / "Contents/Resources" / plist["CFBundleIconFile"]
     shutil.copy2(args.branding / branding["icon"], icon)
     if branding.get("splash"):
@@ -67,6 +76,8 @@ if args.branding:
         lines.append("osgi.splashPath=platform:/base/branding")
         config.write_text("\n".join(lines) + "\n")
     with ini.open("a") as stream:
+        if fork_version:
+            stream.write(f"-Dportfolio.forkVersion={fork_version}\n")
         for key, value in branding.get("javaProperties", {}).items():
             stream.write(f"-D{key}={value}\n")
 with plist_path.open("wb") as stream:
@@ -74,7 +85,7 @@ with plist_path.open("wb") as stream:
 # Ad-hoc signing allows local execution; it is not Apple Developer signing or notarization.
 subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
 subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
-archive = args.output.resolve() / "PortfolioPerformancePE-mac-arm64.zip"
+archive = args.output.resolve() / f"{app_name}-mac-arm64.zip"
 subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(archive)], check=True)
 # Examples and the combined guide belong to the integration branch. Packaging
 # the platform by itself must also work without any optional feature installed.

@@ -29,6 +29,12 @@ def digest(path):
 
 
 def verify_sources(release):
+    if "source_ancestors" in release:
+        for ancestor in release["source_ancestors"]:
+            subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, "HEAD"], cwd=REPOSITORY, check=True)
+        subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=REPOSITORY, check=True)
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=REPOSITORY)
+        return tracked.count(b"\0")
     manifest = REPOSITORY / release["source_manifest"]
     if digest(manifest) != release["source_manifest_sha256"]:
         raise ValueError("Source manifest checksum mismatch")
@@ -145,9 +151,10 @@ def main():
     (REPOSITORY / "name.abuchen.portfolio/src" / helper.RESOURCE).write_bytes(public_config)
 
     logs = cache / "logs"
-    print("Compiling offline and running the fork regression tests...", flush=True)
+    offline = release.get("offline", True)
+    print("Compiling and running the fork regression tests...", flush=True)
     run_logged([maven, "-B", "-ntp", "-f", "portfolio-app/pom.xml",
-                "-Dmaven.repo.local=" + str(build / "m2"), "-o", "clean", "verify",
+                "-Dmaven.repo.local=" + str(build / "m2"), *(["-o"] if offline else []), "clean", "verify",
                 "-Pprivate-equity,local-dev", "-DforceContextQualifier=" + release["qualifier"],
                 "-Dtest=" + ",".join(release["test_classes"]), "-DfailIfNoTests=false",
                 "-Dsurefire.failIfNoSpecifiedTests=false"], logs / "Compilation.log", environment)
@@ -163,12 +170,13 @@ def main():
     print("Packaging the standalone application...", flush=True)
     run_logged([sys.executable, "private-equity-product/package-macos.py", output,
                 "--java-home", jdk, "--branding", "fork-branding"], logs / "Packaging.log", environment)
-    app = output / "PortfolioPerformancePE.app"
+    app_name = release.get("app_name", "PortfolioPerformancePE")
+    app = output / (app_name + ".app")
     run_logged([sys.executable, "private-equity-product/check-packaged-pdf.py",
                 app / "Contents/Eclipse", "--java-home", app / "Contents/runtime",
                 *release.get("packaged_checks", ["--commitments", "--inflation"])], logs / "Packaged-runtime.log", environment)
     run_logged(["codesign", "--verify", "--deep", "--strict", app], logs / "Signature.log", environment)
-    delivered_zip = output / "PortfolioPerformancePE-mac-arm64.zip"
+    delivered_zip = output / (app_name + "-mac-arm64.zip")
     with zipfile.ZipFile(delivered_zip) as bundle:
         if bundle.testzip() is not None:
             raise ValueError("Application ZIP integrity check failed")
@@ -178,7 +186,7 @@ def main():
     for log in logs.glob("*.log"):
         shutil.copy2(log, validation / log.name)
     report = {"tag": release["tag"], "commit": source_commit(), "source_files_verified": count,
-              "tests": totals, "packaging_tests": 6, "offline_build": True,
+              "tests": totals, "packaging_tests": 6, "offline_build": offline,
               "environment_sha256": release["environment_sha256"],
               "application_zip_sha256": digest(delivered_zip), "signature_verified": True,
               "packaged_runtime_verified": True}

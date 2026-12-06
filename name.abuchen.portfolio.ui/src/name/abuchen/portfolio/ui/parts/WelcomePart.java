@@ -100,7 +100,7 @@ public class WelcomePart
 
         // name
         var title = new Label(composite, SWT.NONE);
-        title.setText(Messages.LabelPortfolioPerformance);
+        title.setText(ForkBranding.isEnabled() ? ForkBranding.displayName() : Messages.LabelPortfolioPerformance);
         title.setData(UIConstants.CSS.CLASS_NAME, UIConstants.CSS.HEADING1);
 
         // version

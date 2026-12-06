@@ -91,3 +91,15 @@ python3 tools/fork/rebuild-macos.py \
   --release-file tools/fork/build-dbi-oat-2026-11-25.json \
   --output ../PortfolioFork-DBi-OAT
 ```
+
+### Fork 0.90.0-r1 pour Mac Apple Silicon
+
+Depuis un clone Git complet de la branche `release/0.90.0-r1` :
+
+```sh
+python3 tools/fork/rebuild-macos.py \
+  --release-file tools/fork/build-0.90.0-r1.json \
+  --output ../PortfolioFork-0.90.0-r1
+```
+
+La première compilation télécharge l’environnement Mac archivé et les dépendances actualisées de la version officielle 0.90.0. Le script contrôle l’ascendance du tag officiel et du correctif DBi/OAT, la propreté des sources suivies, les tests du fork et la signature de l’application. La livraison contient l’application autonome et son archive ZIP.

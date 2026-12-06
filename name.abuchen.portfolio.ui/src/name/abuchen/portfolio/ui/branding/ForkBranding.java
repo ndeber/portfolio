@@ -20,13 +20,19 @@ public final class ForkBranding
         return Boolean.getBoolean("portfolio.vividBranding"); //$NON-NLS-1$
     }
 
+    public static String displayName()
+    {
+        String version = System.getProperty("portfolio.forkVersion", ""); //$NON-NLS-1$ //$NON-NLS-2$
+        return version.isBlank() ? "Portfolio Performance Fork" : "Portfolio Performance Fork " + version; //$NON-NLS-1$ //$NON-NLS-2$
+    }
+
     /** Uses the existing window title and tab, without adding content height. */
     public static void applyWindowIdentity(MPart part, MWindow window)
     {
         if (!isEnabled())
             return;
 
-        window.setLabel("Portfolio Performance PE · Fork"); //$NON-NLS-1$
+        window.setLabel(displayName());
         var icon = "platform:/plugin/name.abuchen.portfolio.ui/icons/fork-vivid/pp_16.png"; //$NON-NLS-1$
         window.setIconURI(icon);
         part.setIconURI(icon);
