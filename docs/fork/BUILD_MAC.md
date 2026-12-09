@@ -129,3 +129,14 @@ python3 tools/fork/rebuild-macos.py \
 ```
 
 Le workflow `.github/workflows/fork-macos.yml` crée aussi un DMG en un seul fichier, le monte et vérifie l’application avant publication.
+
+### Fork 0.91.0-r3 pour Mac Apple Silicon
+
+Dans **Performance → Positions**, la ligne **Somme** additionne les gains et pertes des positions retenues par les filtres. Un clic droit dans le tableau permet de choisir son emplacement dans **Présentation**, y compris en vue sans taxonomie.
+
+```sh
+git checkout fork-0.91.0-r3
+python3 tools/fork/rebuild-macos.py \
+  --release-file tools/fork/build-0.91.0-r3.json \
+  --output ../PortfolioFork-0.91.0-r3
+```

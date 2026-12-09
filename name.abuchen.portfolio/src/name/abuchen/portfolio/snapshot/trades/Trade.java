@@ -174,9 +174,9 @@ public class Trade implements Adaptable
         }
         Money distributed = distributions;
         this.entryValueMovingAverage = new LazyValue<>(
-                        () -> getMovingAverageCost(client, converter, snapshotCache, TaxesAndFees.INCLUDED).add(distributed));
+                        () -> getMovingAverageCost(client, converter, snapshotCache, TaxesAndFees.INCLUDED, distributed));
         this.entryValueMovingAverageWithoutTaxesAndFees = new LazyValue<>(
-                        () -> getMovingAverageCost(client, converter, snapshotCache, TaxesAndFees.NOT_INCLUDED).add(distributed));
+                        () -> getMovingAverageCost(client, converter, snapshotCache, TaxesAndFees.NOT_INCLUDED, distributed));
     }
 
     private record FundFlow(LocalDate date, Money amount, boolean contribution) {}
@@ -524,7 +524,7 @@ public class Trade implements Adaptable
     }
 
     private Money getMovingAverageCost(Client client, CurrencyConverter converter, SnapshotCache snapshotCache,
-                    TaxesAndFees taxesAndFees)
+                    TaxesAndFees taxesAndFees, Money distributions)
     {
         // a position that was never acquired has no acquisition cost: for a
         // short trade the answer is "undefined", not a number the caller has
@@ -565,12 +565,12 @@ public class Trade implements Adaptable
         var totalShares = r.get().getSharesHeld();
 
         if (totalShares <= 0)
-            return Money.of(totalCosts.getCurrencyCode(), 0);
+            return distributions;
 
         var cost = BigDecimal.valueOf(shares / (double) totalShares) //
                         .multiply(BigDecimal.valueOf(totalCosts.getAmount())) //
                         .setScale(0, RoundingMode.HALF_DOWN).longValue();
 
-        return Money.of(totalCosts.getCurrencyCode(), cost);
+        return Money.of(totalCosts.getCurrencyCode(), cost).add(distributions);
     }
 }

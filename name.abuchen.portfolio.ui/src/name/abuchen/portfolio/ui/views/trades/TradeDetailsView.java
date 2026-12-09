@@ -258,17 +258,8 @@ public final class TradeDetailsView extends AbstractFinanceView
                 if (monitor != null && monitor.isCanceled())
                     return Status.CANCEL_STATUS;
 
-                List<?> finalTableInput;
-                if (jobTaxonomy != null)
-                {
-                    TradesGroupedByTaxonomy groupedTrades = new TradesGroupedByTaxonomy(jobTaxonomy, trades,
-                                    jobConverter);
-                    finalTableInput = flattenToElements(groupedTrades, hideTotalsAtTheTopJob, hideTotalsAtTheBottomJob);
-                }
-                else
-                {
-                    finalTableInput = trades;
-                }
+                var finalTableInput = buildTableRows(trades, jobTaxonomy, jobConverter, hideTotalsAtTheTopJob,
+                                hideTotalsAtTheBottomJob);
 
                 List<TradeCollectorException> errors = data.getErrors();
 
@@ -704,9 +695,6 @@ public final class TradeDetailsView extends AbstractFinanceView
                 new SecurityContextMenu(this).menuAboutToShow(manager, trade.getSecurity(), trade.getPortfolio());
         }
 
-        if (taxonomy == null)
-            return;
-
         if (!manager.isEmpty())
             manager.add(new Separator());
 
@@ -917,21 +905,30 @@ public final class TradeDetailsView extends AbstractFinanceView
         return new Input(null, trades, errors, useSecCurrency, tradeGrouping);
     }
 
-    /**
-     * Flattens the taxonomy-grouped trades into a list of TradeElements for
-     * display in the table. Category rows are interleaved with trade rows. Uses
-     * sortOrder to keep categories as headers - category gets sortOrder N, then
-     * all its trades get sortOrder N+1 (same for all trades in that category).
-     */
-    private List<TradeElement> flattenToElements(TradesGroupedByTaxonomy groupedTrades, boolean hideTotalsAtTheTop,
-                    boolean hideTotalsAtTheBottom)
+    static List<Object> buildTableRows(List<Trade> trades, Taxonomy taxonomy, CurrencyConverter converter,
+                    boolean hideTop, boolean hideBottom)
     {
-        List<TradeElement> elements = new ArrayList<>();
-        TradeTotals totals = new TradeTotals(groupedTrades);
+        var groupedTrades = new TradesGroupedByTaxonomy(taxonomy, trades, converter);
+        List<Object> elements = new ArrayList<>();
+        if (taxonomy == null)
+            elements.addAll(trades);
+        else
+            addCategoryRows(elements, groupedTrades);
 
-        if (!hideTotalsAtTheTop)
-            elements.add(new TradeElement(totals, 0));
+        if (!hideTop || !hideBottom)
+        {
+            var totals = new TradeTotals(groupedTrades);
+            // Ungrouped Trade rows have sort order zero in the viewer.
+            if (!hideTop)
+                elements.addFirst(new TradeElement(totals, -1));
+            if (!hideBottom)
+                elements.add(new TradeElement(totals, elements.size() + 1));
+        }
+        return elements;
+    }
 
+    private static void addCategoryRows(List<Object> elements, TradesGroupedByTaxonomy groupedTrades)
+    {
         int sortOrder = 1;
 
         for (TradeCategory category : groupedTrades.asList())
@@ -954,10 +951,5 @@ public final class TradeDetailsView extends AbstractFinanceView
             // Increment sortOrder for next category
             sortOrder++;
         }
-
-        if (!hideTotalsAtTheBottom)
-            elements.add(new TradeElement(totals, Integer.MAX_VALUE));
-
-        return elements;
     }
 }
