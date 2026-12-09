@@ -1,0 +1,53 @@
+name: Package the published Mac app for Drive
+on:
+  push:
+    branches: [delivery/0.91.0-r1-drive]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  disk-image:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - name: Create and mount the two-part installer image
+        shell: bash
+        run: |
+          set -euo pipefail
+          name=PortfolioPerformanceFork-0.91.0-r1
+          archive="$name-mac-arm64.zip"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/ndeber/portfolio/releases/download/fork-0.91.0-r1/$archive" -o "$archive"
+          echo "cda2afc2e88d0f42cbbe1290d7b7808d9e5089cd83af285a8232c922e16bf41e  $archive" | shasum -a 256 -c -
+          mkdir source parts mounted
+          ditto -x -k "$archive" source
+          app="$name.app"
+          codesign --verify --deep --strict "source/$app"
+          ln -s /Applications source/Applications
+          hdiutil create -quiet -fs HFS+ -volname "Portfolio Performance Fork" -srcfolder source -format UDZO disk.dmg
+          hdiutil segment -segmentSize 80m -o "parts/$name.dmg" disk.dmg
+          test -f "parts/$name.dmg"
+          test -f "parts/$name.002.dmgpart"
+          test "$(find parts -type f | wc -l | tr -d ' ')" = 2
+          hdiutil verify "parts/$name.dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mounted" "parts/$name.dmg"
+          trap 'hdiutil detach "$RUNNER_TEMP/mounted"' EXIT
+          codesign --verify --deep --strict "mounted/$app"
+          test "$(plutil -extract CFBundleDisplayName raw "mounted/$app/Contents/Info.plist")" = 'Portfolio Performance Fork 0.91.0-r1'
+          lipo -verify_arch arm64 "mounted/$app/Contents/MacOS/PortfolioPerformancePE"
+          diff -qr "source/$app" "mounted/$app"
+          cd parts
+          shasum -a 256 "$name.dmg" "$name.002.dmgpart"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-dmg-first
+          path: ${{ runner.temp }}/parts/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-dmg-second
+          path: ${{ runner.temp }}/parts/*.dmgpart
+          if-no-files-found: error
+          compression-level: 0
