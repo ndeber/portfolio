@@ -1,5 +1,6 @@
 package name.abuchen.portfolio.ui.dialogs;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -35,6 +36,7 @@ import org.eclipse.swt.widgets.Text;
 
 import name.abuchen.portfolio.ui.util.Colors;
 import name.abuchen.portfolio.ui.util.viewers.CopyPasteSupport;
+import name.abuchen.portfolio.ui.util.viewers.SafeTableColumnLayout;
 
 public class ListSelectionDialog extends Dialog
 {
@@ -201,7 +203,7 @@ public class ListSelectionDialog extends Dialog
         GridDataFactory.fillDefaults().span(2, 1).grab(false, true).applyTo(tableArea);
         tableArea.setLayout(new FillLayout());
 
-        TableColumnLayout layout = new TableColumnLayout();
+        TableColumnLayout layout = new SafeTableColumnLayout();
         tableArea.setLayout(layout);
 
         elementFilter = new ElementFilter();
@@ -286,7 +288,7 @@ public class ListSelectionDialog extends Dialog
 
     private Object[] enabledElements(IStructuredSelection selection)
     {
-        return selection.toList().stream().filter(e -> !disabledElements.contains(e)).toArray();
+        return Arrays.stream(selection.toArray()).filter(e -> !disabledElements.contains(e)).toArray();
     }
 
     private void updateOkButton()

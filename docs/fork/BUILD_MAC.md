@@ -103,3 +103,16 @@ python3 tools/fork/rebuild-macos.py \
 ```
 
 La première compilation télécharge l’environnement Mac archivé et les dépendances actualisées de la version officielle 0.90.0. Le script contrôle l’ascendance du tag officiel et du correctif DBi/OAT, la propreté des sources suivies, les tests du fork et la signature de l’application. La livraison contient l’application autonome et son archive ZIP.
+
+### Fork 0.91.0-r1 pour Mac Apple Silicon
+
+La version combine le tag officiel `0.91.0` et la colonne « Résultat fiscal XAPA ». Pour reproduire le ZIP depuis un clone complet du fork, utiliser le tag de livraison :
+
+```sh
+git checkout fork-0.91.0-r1
+python3 tools/fork/rebuild-macos.py \
+  --release-file tools/fork/build-0.91.0-r1.json \
+  --output ../PortfolioFork-0.91.0-r1
+```
+
+La release GitHub fournit le ZIP, son empreinte SHA-256 et le rapport de reconstruction. Le contrôle de signature utilise la signature locale ad hoc du fork.

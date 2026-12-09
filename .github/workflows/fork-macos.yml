@@ -1,7 +1,7 @@
 name: Build Portfolio Performance Fork for macOS
 on:
   push:
-    branches: [release/0.90.0-r1]
+    branches: [release/0.91.0-r1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,31 +18,69 @@ jobs:
       - name: Compile, test and sign
         run: |
           python3 tools/fork/rebuild-macos.py \
-            --release-file tools/fork/build-0.90.0-r1.json \
+            --release-file tools/fork/build-0.91.0-r1.json \
             --cache-dir "$RUNNER_TEMP/pp-cache" --output "$RUNNER_TEMP/pp-release"
       - name: Verify the version in the delivered application
         run: |
           cd "$RUNNER_TEMP/pp-release"
-          app=PortfolioPerformanceFork-0.90.0-r1.app
-          test "$(plutil -extract CFBundleDisplayName raw "$app/Contents/Info.plist")" = 'Portfolio Performance Fork 0.90.0-r1'
-          grep -Fx -- '-Dportfolio.forkVersion=0.90.0-r1' "$app/Contents/Eclipse/PortfolioPerformancePE.ini"
+          app=PortfolioPerformanceFork-0.91.0-r1.app
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Contents/Info.plist")" = 'Portfolio Performance Fork 0.91.0-r1'
+          grep -Fx -- '-Dportfolio.forkVersion=0.91.0-r1' "$app/Contents/Eclipse/PortfolioPerformancePE.ini"
           grep -Fx -- '-Dportfolio.vividBranding=true' "$app/Contents/Eclipse/PortfolioPerformancePE.ini"
-          ui=$(find "$app/Contents/Eclipse/plugins" -name 'name.abuchen.portfolio.ui_0.90.0*.jar')
+          ui=$(find "$app/Contents/Eclipse/plugins" -name 'name.abuchen.portfolio.ui_0.91.0*.jar')
           "$app/Contents/runtime/bin/javap" -c -private -classpath "$ui" name.abuchen.portfolio.ui.parts.WelcomePart > "$RUNNER_TEMP/welcome.txt"
           grep -F 'ForkBranding.displayName' "$RUNNER_TEMP/welcome.txt"
+          "$app/Contents/runtime/bin/javap" -c -private -classpath "$ui" name.abuchen.portfolio.ui.views.PerformanceView > "$RUNNER_TEMP/calculation.txt"
+          grep -F 'ColumnXapaTaxableResult' "$RUNNER_TEMP/calculation.txt"
+          core=$(find "$app/Contents/Eclipse/plugins" -name 'name.abuchen.portfolio_0.91.0*.jar')
+          "$app/Contents/runtime/bin/javap" -classpath "$core" name.abuchen.portfolio.tax.XapaTaxableResult
           codesign --verify --deep --strict "$app"
           cat Validation/Rebuild.json
       - uses: actions/upload-artifact@v4
         with:
-          name: PortfolioPerformanceFork-0.90.0-r1-mac-arm64
-          path: ${{ runner.temp }}/pp-release/PortfolioPerformanceFork-0.90.0-r1-mac-arm64.zip
+          name: PortfolioPerformanceFork-0.91.0-r1-mac-arm64
+          path: ${{ runner.temp }}/pp-release/PortfolioPerformanceFork-0.91.0-r1-mac-arm64.zip
           if-no-files-found: error
           compression-level: 0
       - name: Retain the build and validation logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: validation-0.90.0-r1
+          name: validation-0.91.0-r1
           path: |
             ${{ runner.temp }}/pp-cache/logs
             ${{ runner.temp }}/pp-release/Validation/Rebuild.json
+
+  publish:
+    needs: mac
+    if: github.repository == 'ndeber/portfolio' && github.ref == 'refs/heads/release/0.91.0-r1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PortfolioPerformanceFork-0.91.0-r1-mac-arm64
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: validation-0.91.0-r1
+          path: evidence
+      - name: Publish the verified Mac application
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          app=PortfolioPerformanceFork-0.91.0-r1-mac-arm64.zip
+          report=$(find evidence -type f -name Rebuild.json)
+          cp "$report" release/Rebuild.json
+          cd release
+          test "$(jq -r '.commit' Rebuild.json)" = "$GITHUB_SHA"
+          test "$(jq -r '.signature_verified and .packaged_runtime_verified' Rebuild.json)" = true
+          printf '%s  %s\n' "$(jq -r '.application_zip_sha256' Rebuild.json)" "$app" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release create fork-0.91.0-r1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title 'Portfolio Performance Fork 0.91.0-r1 — Mac Apple Silicon' \
+            --notes 'Version officielle 0.91.0 avec les extensions du fork. La colonne Résultat fiscal XAPA est disponible dans Performance → Calcul → Configurer la vue → Afficher ou masquer les colonnes. Le ZIP contient l’application macOS Apple Silicon.' \
+            "$app" Rebuild.json SHA256SUMS.txt
+          gh release edit fork-0.91.0-r1 --repo "$GITHUB_REPOSITORY" --draft=false --latest

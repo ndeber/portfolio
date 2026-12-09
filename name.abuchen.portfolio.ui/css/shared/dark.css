@@ -31,6 +31,7 @@ CTabFolder {
 	background-color: #15171A;
 }
 
+.tooltip,
 .tooltip Label,
 .tooltip Composite,
 .tooltip Text {
@@ -39,6 +40,7 @@ CTabFolder {
 }
 
 .hoverbutton Shell,
+Composite.hoverbutton,
 .hoverbutton ImageHyperlink {
 	background-color: #302E30;
 }

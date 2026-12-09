@@ -51,6 +51,8 @@ import name.abuchen.portfolio.ui.util.SimpleAction;
 import name.abuchen.portfolio.ui.util.TableViewerCSVExporter;
 import name.abuchen.portfolio.ui.util.viewers.ColumnViewerSorter;
 import name.abuchen.portfolio.ui.util.viewers.CopyPasteSupport;
+import name.abuchen.portfolio.ui.util.viewers.FillerColumn;
+import name.abuchen.portfolio.ui.util.viewers.SafeTableColumnLayout;
 import name.abuchen.portfolio.ui.views.AccountContextMenu;
 import name.abuchen.portfolio.ui.views.SecurityContextMenu;
 import name.abuchen.portfolio.ui.views.payments.PaymentsViewModel.Line;
@@ -177,7 +179,7 @@ public abstract class PaymentsMatrixTab implements PaymentsTab
         showAverageColumn = preferences.getBoolean(getKeyForShowAverage());
         showOnlyFirstYear = preferences.getBoolean(getKeyForShowOnlyFirstYear());
 
-        tableLayout = new TableColumnLayout();
+        tableLayout = new SafeTableColumnLayout();
         container.setLayout(tableLayout);
 
         tableViewer = new TableViewer(container, SWT.FULL_SELECTION);
@@ -193,6 +195,7 @@ public abstract class PaymentsMatrixTab implements PaymentsTab
         boldFont = resources.create(FontDescriptor.createFrom(tableViewer.getTable().getFont()).setStyle(SWT.BOLD));
 
         createColumns(tableViewer, tableLayout);
+        FillerColumn.ensure(tableViewer, tableLayout);
         updateColumnOrder();
 
         tableViewer.getTable().setHeaderVisible(true);
@@ -213,8 +216,7 @@ public abstract class PaymentsMatrixTab implements PaymentsTab
 
         tableViewer.setInput(model.getAllLines());
 
-        for (TableColumn c : tableViewer.getTable().getColumns())
-            c.pack();
+        packColumns(tableViewer);
 
         model.addUpdateListener(() -> updateColumns(tableViewer, tableLayout));
 
@@ -239,15 +241,23 @@ public abstract class PaymentsMatrixTab implements PaymentsTab
      */
     protected void setColumnOrder(int startOffset, int endOffset)
     {
-        // Natural order for all columns
+        var table = tableViewer.getTable();
+
+        // Natural order for all columns (without the filler column)
         List<Integer> columnList = new ArrayList<>();
-        IntStream.range(0, tableViewer.getTable().getColumnCount()).forEachOrdered(columnList::add);
+        IntStream.range(0, table.getColumnCount()) //
+                        .filter(index -> !FillerColumn.isFiller(table.getColumn(index)))
+                        .forEachOrdered(columnList::add);
 
         if (columnsInReverseOrder)
         {
             // subList is view of original list => original list is changed
             Collections.reverse(columnList.subList(startOffset, columnList.size() - endOffset));
         }
+
+        IntStream.range(0, table.getColumnCount()) //
+                        .filter(index -> FillerColumn.isFiller(table.getColumn(index)))
+                        .forEachOrdered(columnList::add);
 
         int[] newColumnOrder = columnList.stream().mapToInt(i -> i).toArray();
         tableViewer.getTable().setColumnOrder(newColumnOrder);
@@ -376,18 +386,28 @@ public abstract class PaymentsMatrixTab implements PaymentsTab
             for (int ii = 0; ii < count; ii++)
                 records.getTable().getColumn(0).dispose();
 
+            FillerColumn.ensure(records, layout);
             updateColumnOrder();
 
             records.setInput(model.getAllLines());
 
-            for (TableColumn c : records.getTable().getColumns())
-                c.pack();
+            packColumns(records);
         }
         finally
         {
             container.setLayoutDeferred(false);
             records.refresh();
             records.getTable().setRedraw(true);
+        }
+    }
+
+    private void packColumns(TableViewer records)
+    {
+        for (TableColumn c : records.getTable().getColumns())
+        {
+            // the empty filler column keeps its minimal width
+            if (!FillerColumn.isFiller(c))
+                c.pack();
         }
     }
 
