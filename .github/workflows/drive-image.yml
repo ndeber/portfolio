@@ -35,7 +35,7 @@ jobs:
           trap 'hdiutil detach "$RUNNER_TEMP/mounted"' EXIT
           codesign --verify --deep --strict "mounted/$app"
           test "$(plutil -extract CFBundleDisplayName raw "mounted/$app/Contents/Info.plist")" = 'Portfolio Performance Fork 0.91.0-r1'
-          lipo -verify_arch arm64 "mounted/$app/Contents/MacOS/PortfolioPerformancePE"
+          lipo "mounted/$app/Contents/MacOS/PortfolioPerformancePE" -verify_arch arm64
           diff -qr "source/$app" "mounted/$app"
           cd parts
           shasum -a 256 "$name.dmg" "$name.002.dmgpart"
