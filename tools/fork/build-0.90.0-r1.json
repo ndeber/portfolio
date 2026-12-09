@@ -21,6 +21,7 @@
     "AfterTaxReturnsTest",
     "PositionTaxPerformanceTest",
     "TaxPerformanceTest",
+    "XapaTaxableResultTest",
     "NominalReferenceTest",
     "BondSpreadsTest",
     "GroupEarningsByAccountTest",
@@ -45,7 +46,7 @@
     "BondSourcesTest",
     "BondUpdateTest"
   ],
-  "expected_tests": 264,
+  "expected_tests": 267,
   "environment_tag": "fork-2026-10-15",
   "packaged_checks": [
     "--commitments",

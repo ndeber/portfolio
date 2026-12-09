@@ -372,6 +372,8 @@ public class Messages extends NLS
     public static String ColumnWeight;
     public static String ColumnWeight_Description;
     public static String ColumnWKN;
+    public static String ColumnXapaTaxableResult;
+    public static String ColumnXapaTaxableResult_Description;
     public static String ColumnYear;
     public static String ConfigurationDelete;
     public static String ConfigurationDeleteConfirm;
@@ -1002,6 +1004,10 @@ public class Messages extends NLS
     public static String LabelWeeksAgo;
     public static String LabelWithoutClassification;
     public static String LabelWithQualifier;
+    public static String LabelXapaExclude;
+    public static String LabelXapaInclude;
+    public static String LabelXapaLossesOnly;
+    public static String LabelXapaRulePending;
     public static String LabelXDays;
     public static String LabelYear;
     public static String LabelYearlyHeatmap;
@@ -1123,6 +1129,7 @@ public class Messages extends NLS
     public static String MenuTransactionDelete;
     public static String MenuUpdatePricesForSelectedInstruments;
     public static String MenuUseDashboardDefaultReportingPeriod;
+    public static String MenuXapaTaxRules;
     public static String MessageDialogProviderAnswerKeep;
     public static String MessageDialogProviderAnswerReplace;
     public static String MessageDialogProviderChanged;
