@@ -8,8 +8,10 @@ import java.util.function.Function;
 import jakarta.inject.Inject;
 
 import org.eclipse.e4.ui.services.IStylingEngine;
+import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IMenuListener;
 import org.eclipse.jface.action.IMenuManager;
+import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.action.Separator;
 import org.eclipse.jface.action.ToolBarManager;
 import org.eclipse.jface.layout.TableColumnLayout;
@@ -54,6 +56,7 @@ import name.abuchen.portfolio.money.Values;
 import name.abuchen.portfolio.snapshot.ClientPerformanceSnapshot;
 import name.abuchen.portfolio.snapshot.GroupEarningsByAccount;
 import name.abuchen.portfolio.snapshot.filter.WithoutTaxesFilter;
+import name.abuchen.portfolio.tax.XapaTaxableResult;
 import name.abuchen.portfolio.ui.Images;
 import name.abuchen.portfolio.ui.Messages;
 import name.abuchen.portfolio.ui.UIConstants;
@@ -106,6 +109,7 @@ public class PerformanceView extends AbstractHistoricView
     private boolean useFifo = true;
 
     private TreeViewer calculation;
+    private ShowHideColumnHelper calculationColumns;
     private StatementOfAssetsViewer snapshotStart;
     private StatementOfAssetsViewer snapshotEnd;
     private TableViewer earnings;
@@ -161,7 +165,49 @@ public class PerformanceView extends AbstractHistoricView
             });
             movingAverageMethod.setChecked(!this.useFifo);
             manager.add(movingAverageMethod);
+            var columnsMenu = new MenuManager(Messages.MenuShowHideColumns);
+            calculationColumns.menuAboutToShow(columnsMenu);
+            manager.add(new Separator());
+            manager.add(columnsMenu);
+            addXapaRuleMenu(manager);
         }));
+    }
+
+    private void addXapaRuleMenu(IMenuManager manager)
+    {
+        var provider = (PerformanceContentProvider) calculation.getContentProvider();
+        var types = provider.getXapaTaxableResult().getConfigurableTypes();
+        if (types.isEmpty())
+            return;
+
+        var rulesMenu = new MenuManager(Messages.MenuXapaTaxRules);
+        for (var type : types)
+        {
+            var typeMenu = new MenuManager(type.label());
+            var selected = type.getRule(getClient());
+            for (var rule : XapaTaxableResult.Rule.values())
+            {
+                String label = switch (rule)
+                {
+                    case INCLUDE -> Messages.LabelXapaInclude;
+                    case LOSSES_ONLY -> Messages.LabelXapaLossesOnly;
+                    case EXCLUDE -> Messages.LabelXapaExclude;
+                };
+                var action = new SimpleAction(label, Action.AS_RADIO_BUTTON, a -> {
+                    if (a.isChecked())
+                    {
+                        type.setRule(getClient(), rule);
+                        markDirty();
+                        notifyModelUpdated();
+                    }
+                });
+                action.setChecked(selected.filter(rule::equals).isPresent());
+                typeMenu.add(action);
+            }
+            rulesMenu.add(typeMenu);
+        }
+        manager.add(new Separator());
+        manager.add(rulesMenu);
     }
 
     @Override
@@ -284,7 +330,7 @@ public class PerformanceView extends AbstractHistoricView
         final Font boldFont = JFaceResources.getResources()
                         .create(FontDescriptor.createFrom(calculation.getTree().getFont()).setStyle(SWT.BOLD));
 
-        ShowHideColumnHelper support = new ShowHideColumnHelper(getClass().getSimpleName() + "-calculation@v2", //$NON-NLS-1$
+        calculationColumns = new ShowHideColumnHelper(getClass().getSimpleName() + "-calculation@v2", //$NON-NLS-1$
                         getPreferenceStore(), calculation, layout);
 
         Column column = new NameColumn("label", Messages.ColumnLabel, SWT.NONE, 350, getClient()); //$NON-NLS-1$
@@ -339,7 +385,7 @@ public class PerformanceView extends AbstractHistoricView
             }
         });
         column.getEditingSupport().addListener(new MarkDirtyClientListener(getClient()));
-        support.addColumn(column);
+        calculationColumns.addColumn(column);
 
         column = new Column("value", Messages.ColumnValue, SWT.RIGHT, 80); //$NON-NLS-1$
         column.setLabelProvider(new ColumnLabelProvider()
@@ -375,7 +421,7 @@ public class PerformanceView extends AbstractHistoricView
 
             return null;
         }));
-        support.addColumn(column);
+        calculationColumns.addColumn(column);
 
         column = new Column("forex", Messages.ColumnThereofForeignCurrencyGains, SWT.RIGHT, 80); //$NON-NLS-1$
         column.setLabelProvider(new ColumnLabelProvider()
@@ -396,9 +442,36 @@ public class PerformanceView extends AbstractHistoricView
                             .orElseGet(() -> null);
         });
 
-        support.addColumn(column);
+        calculationColumns.addColumn(column);
 
-        support.createColumns();
+        column = new Column("xapa-taxable-result", Messages.ColumnXapaTaxableResult, SWT.RIGHT, 155); //$NON-NLS-1$
+        column.setVisible(false);
+        column.setDescription(Messages.ColumnXapaTaxableResult_Description);
+        column.setLabelProvider(new ColumnLabelProvider()
+        {
+            @Override
+            public String getText(Object element)
+            {
+                var provider = (PerformanceContentProvider) calculation.getContentProvider();
+                var result = provider.getXapaTaxableResult();
+                if (element instanceof ClientPerformanceSnapshot.Category category)
+                    return result.getValue(category).map(value -> Values.Money.format(value, getClient().getBaseCurrency()))
+                                    .orElse(Messages.LabelXapaRulePending);
+                if (element instanceof ClientPerformanceSnapshot.Position position)
+                    return result.getValue(position).map(value -> Values.Money.format(value, getClient().getBaseCurrency()))
+                                    .orElse(Messages.LabelXapaRulePending);
+                return null;
+            }
+
+            @Override
+            public Font getFont(Object element)
+            {
+                return element instanceof ClientPerformanceSnapshot.Category ? boldFont : null;
+            }
+        });
+        calculationColumns.addColumn(column);
+
+        calculationColumns.createColumns(true);
 
         calculation.getTree().setHeaderVisible(true);
         calculation.getTree().setLinesVisible(true);
@@ -918,10 +991,12 @@ public class PerformanceView extends AbstractHistoricView
     {
         private ClientPerformanceSnapshot snapshot;
         private ClientPerformanceSnapshot.Category[] categories;
+        private XapaTaxableResult xapaTaxableResult;
 
         @Override
         public void inputChanged(Viewer viewer, Object oldInput, Object newInput)
         {
+            xapaTaxableResult = null;
             if (newInput == null)
             {
                 this.snapshot = null;
@@ -977,6 +1052,13 @@ public class PerformanceView extends AbstractHistoricView
         public void dispose()
         {
             // no resources to dispose
+        }
+
+        private XapaTaxableResult getXapaTaxableResult()
+        {
+            if (xapaTaxableResult == null)
+                xapaTaxableResult = new XapaTaxableResult(snapshot);
+            return xapaTaxableResult;
         }
 
         public ClientPerformanceSnapshot getSnapshot()
