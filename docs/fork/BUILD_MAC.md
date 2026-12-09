@@ -116,3 +116,16 @@ python3 tools/fork/rebuild-macos.py \
 ```
 
 La release GitHub fournit le ZIP, son empreinte SHA-256 et le rapport de reconstruction. Le contrôle de signature utilise la signature locale ad hoc du fork.
+
+### Fork 0.91.0-r2 pour Mac Apple Silicon
+
+La version s’affiche sur l’écran de démarrage et dans la fenêtre d’accueil. Dans Performance → Calcul, les colonnes optionnelles « Résultat Comptable » et « Résultat Imposable » partagent les mêmes règles. Pour les FCPI fiscaux, la première retient uniquement les pertes latentes et la seconde neutralise les gains et pertes latents.
+
+```sh
+git checkout fork-0.91.0-r2
+python3 tools/fork/rebuild-macos.py \
+  --release-file tools/fork/build-0.91.0-r2.json \
+  --output ../PortfolioFork-0.91.0-r2
+```
+
+Le workflow `.github/workflows/fork-macos.yml` crée aussi un DMG en un seul fichier, le monte et vérifie l’application avant publication.

@@ -22,6 +22,7 @@ import name.abuchen.portfolio.money.Values;
 import name.abuchen.portfolio.snapshot.ClientPerformanceSnapshot;
 import name.abuchen.portfolio.snapshot.ClientPerformanceSnapshot.CategoryType;
 import name.abuchen.portfolio.snapshot.filter.PortfolioClientFilter;
+import name.abuchen.portfolio.tax.XapaTaxableResult.Basis;
 import name.abuchen.portfolio.util.Interval;
 
 @SuppressWarnings("nls")
@@ -78,16 +79,37 @@ public class XapaTaxableResultTest
         {
             var snapshot = new ClientPerformanceSnapshot(filtered, new TestCurrencyConverter(), period, fifo);
             var result = new XapaTaxableResult(snapshot);
+            var taxable = new XapaTaxableResult(snapshot, Basis.TAXABLE);
             var gains = snapshot.getCategoryByType(CategoryType.CAPITAL_GAINS);
             assertEquals(Money.of("EUR", 84_00), gains.getValuation());
             assertEquals(Money.of("EUR", 34_00), result.getValue(gains).orElseThrow());
+            assertEquals(Money.of("EUR", 54_00), taxable.getValue(gains).orElseThrow());
             for (var position : gains.getPositions())
             {
                 var value = position.getValue();
                 assertEquals(value.getAmount() == 50_00 ? Money.of("EUR", 0) : value, result.getValue(position).orElseThrow());
+                var isFiscal = value.getAmount() == 50_00 || value.getAmount() == -20_00;
+                assertEquals(isFiscal ? Money.of("EUR", 0) : value, taxable.getValue(position).orElseThrow());
             }
+            assertEquals(Money.of("EUR", 54_00), taxable.getValue(snapshot.getCategoryByType(CategoryType.FINAL_VALUE)).orElseThrow());
             assertEquals(Money.of("EUR", 34_00), result.getValue(snapshot.getCategoryByType(CategoryType.FINAL_VALUE)).orElseThrow());
         }
+    }
+
+    @Test
+    public void excludesOnlyTheFiscalFcpiShareOfAMixedPosition()
+    {
+        var account = new AccountBuilder().addTo(client);
+        var portfolio = new PortfolioBuilder(account);
+        var security = holding(portfolio, 89.99);
+        type("FCPI fiscal").addAssignment(new Classification.Assignment(security, 5000));
+        type("ETF").addAssignment(new Classification.Assignment(security, 5000));
+        portfolio.addTo(client);
+
+        var snapshot = new ClientPerformanceSnapshot(client, new TestCurrencyConverter(), period);
+        var total = snapshot.getCategoryByType(CategoryType.FINAL_VALUE);
+        assertEquals(Money.of("EUR", -10_01), new XapaTaxableResult(snapshot, Basis.ACCOUNTING).getValue(total).orElseThrow());
+        assertEquals(Money.of("EUR", -5_01), new XapaTaxableResult(snapshot, Basis.TAXABLE).getValue(total).orElseThrow());
     }
 
     @Test
@@ -111,6 +133,11 @@ public class XapaTaxableResultTest
         gains.getPositions().forEach(p -> assertTrue(pending.getValue(p).isEmpty()));
         assertEquals(Money.of("EUR", 2_00), pending.getValue(snapshot.getCategoryByType(CategoryType.EARNINGS)).orElseThrow());
 
+        var pendingTaxable = new XapaTaxableResult(snapshot, Basis.TAXABLE);
+        assertEquals(pending.getConfigurableTypes(), pendingTaxable.getConfigurableTypes());
+        assertTrue(pendingTaxable.getValue(gains).isEmpty());
+        assertTrue(pendingTaxable.getValue(last).isEmpty());
+
         var newAssetType = pending.getConfigurableTypes().stream().filter(t -> t.id().equals(newType.getId())).findFirst().orElseThrow();
         newAssetType.setRule(client, XapaTaxableResult.Rule.LOSSES_ONLY);
         newType.setName("Renamed type");
@@ -122,6 +149,7 @@ public class XapaTaxableResultTest
         var resolved = new XapaTaxableResult(snapshot);
         assertEquals(Money.of("EUR", -1_99), resolved.getValue(gains).orElseThrow());
         assertEquals(Money.of("EUR", 0_01), resolved.getValue(last).orElseThrow());
+        assertEquals(resolved.getValue(last), new XapaTaxableResult(snapshot, Basis.TAXABLE).getValue(last));
         newAssetType.setRule(client, XapaTaxableResult.Rule.INCLUDE);
         assertEquals(Money.of("EUR", 40_01), new XapaTaxableResult(snapshot).getValue(last).orElseThrow());
     }
@@ -140,21 +168,24 @@ public class XapaTaxableResultTest
         portfolio.sellPrice(sold, "2015-01-08", 1, 115).addTo(client);
 
         var snapshot = new ClientPerformanceSnapshot(client, new TestCurrencyConverter(), period);
-        var result = new XapaTaxableResult(snapshot);
-        var zero = Money.of("EUR", 0);
-        for (var type : List.of(CategoryType.INITIAL_VALUE, CategoryType.TAXES, CategoryType.TRANSFERS))
+        for (var basis : Basis.values())
         {
-            var category = snapshot.getCategoryByType(type);
-            assertFalse(category.getValuation().isZero());
-            assertEquals(zero, result.getValue(category).orElseThrow());
-            category.getPositions().forEach(p -> assertEquals(zero, result.getValue(p).orElseThrow()));
+            var result = new XapaTaxableResult(snapshot, basis);
+            var zero = Money.of("EUR", 0);
+            for (var type : List.of(CategoryType.INITIAL_VALUE, CategoryType.TAXES, CategoryType.TRANSFERS))
+            {
+                var category = snapshot.getCategoryByType(type);
+                assertFalse(category.getValuation().isZero());
+                assertEquals(zero, result.getValue(category).orElseThrow());
+                category.getPositions().forEach(p -> assertEquals(zero, result.getValue(p).orElseThrow()));
+            }
+            var currency = snapshot.getValue(CategoryType.CURRENCY_GAINS);
+            assertFalse(currency.isZero());
+            assertEquals(currency, result.getValue(snapshot.getCategoryByType(CategoryType.CURRENCY_GAINS)).orElseThrow());
+            assertEquals(Money.of("EUR", 15_00), result.getValue(snapshot.getCategoryByType(CategoryType.REALIZED_CAPITAL_GAINS)).orElseThrow());
+            assertEquals(Money.of("EUR", 10_00), result.getValue(snapshot.getCategoryByType(CategoryType.EARNINGS)).orElseThrow());
+            assertEquals(Money.of("EUR", -4_00), result.getValue(snapshot.getCategoryByType(CategoryType.FEES)).orElseThrow());
+            assertEquals(Money.of("EUR", 21_00).add(currency), result.getValue(snapshot.getCategoryByType(CategoryType.FINAL_VALUE)).orElseThrow());
         }
-        var currency = snapshot.getValue(CategoryType.CURRENCY_GAINS);
-        assertFalse(currency.isZero());
-        assertEquals(currency, result.getValue(snapshot.getCategoryByType(CategoryType.CURRENCY_GAINS)).orElseThrow());
-        assertEquals(Money.of("EUR", 15_00), result.getValue(snapshot.getCategoryByType(CategoryType.REALIZED_CAPITAL_GAINS)).orElseThrow());
-        assertEquals(Money.of("EUR", 10_00), result.getValue(snapshot.getCategoryByType(CategoryType.EARNINGS)).orElseThrow());
-        assertEquals(Money.of("EUR", -4_00), result.getValue(snapshot.getCategoryByType(CategoryType.FEES)).orElseThrow());
-        assertEquals(Money.of("EUR", 21_00).add(currency), result.getValue(snapshot.getCategoryByType(CategoryType.FINAL_VALUE)).orElseThrow());
     }
 }

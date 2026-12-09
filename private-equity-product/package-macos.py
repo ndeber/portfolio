@@ -69,7 +69,16 @@ if args.branding:
         # do not leave an absolute build-machine path in the shipped application.
         splash_dir = app / "Contents/Eclipse/branding"
         splash_dir.mkdir()
-        shutil.copy2(args.branding / branding["splash"], splash_dir / "splash.bmp")
+        template = args.branding / branding["splash"]
+        splash = splash_dir / "splash.bmp"
+        if fork_version:
+            subprocess.run([args.java_home / "bin/java", "-Djava.awt.headless=true", module / "VersionedSplash.java",
+                            template, splash, fork_version], check=True)
+        else:
+            shutil.copy2(template, splash)
+        launcher = ini.read_text()
+        if "-showsplash" not in launcher.splitlines():
+            ini.write_text(launcher.replace("-vm\n", "-showsplash\n-vm\n", 1))
         config = app / "Contents/Eclipse/configuration/config.ini"
         lines = [line for line in config.read_text().splitlines()
                  if not line.startswith(("osgi.splashPath=", "osgi.splashLocation="))]

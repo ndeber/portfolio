@@ -2,7 +2,9 @@ package name.abuchen.portfolio.ui.views;
 
 import java.text.MessageFormat;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import jakarta.inject.Inject;
@@ -57,6 +59,7 @@ import name.abuchen.portfolio.snapshot.ClientPerformanceSnapshot;
 import name.abuchen.portfolio.snapshot.GroupEarningsByAccount;
 import name.abuchen.portfolio.snapshot.filter.WithoutTaxesFilter;
 import name.abuchen.portfolio.tax.XapaTaxableResult;
+import name.abuchen.portfolio.tax.XapaTaxableResult.Basis;
 import name.abuchen.portfolio.ui.Images;
 import name.abuchen.portfolio.ui.Messages;
 import name.abuchen.portfolio.ui.UIConstants;
@@ -178,7 +181,7 @@ public class PerformanceView extends AbstractHistoricView
     private void addXapaRuleMenu(IMenuManager manager)
     {
         var provider = (PerformanceContentProvider) calculation.getContentProvider();
-        var types = provider.getXapaTaxableResult().getConfigurableTypes();
+        var types = provider.getXapaResult(Basis.ACCOUNTING).getConfigurableTypes();
         if (types.isEmpty())
             return;
 
@@ -446,32 +449,11 @@ public class PerformanceView extends AbstractHistoricView
 
         calculationColumns.addColumn(column);
 
-        column = new Column("xapa-taxable-result", Messages.ColumnXapaTaxableResult, SWT.RIGHT, 155); //$NON-NLS-1$
-        column.setVisible(false);
-        column.setDescription(Messages.ColumnXapaTaxableResult_Description);
-        column.setLabelProvider(new ColumnLabelProvider()
-        {
-            @Override
-            public String getText(Object element)
-            {
-                var provider = (PerformanceContentProvider) calculation.getContentProvider();
-                var result = provider.getXapaTaxableResult();
-                if (element instanceof ClientPerformanceSnapshot.Category category)
-                    return result.getValue(category).map(value -> Values.Money.format(value, getClient().getBaseCurrency()))
-                                    .orElse(Messages.LabelXapaRulePending);
-                if (element instanceof ClientPerformanceSnapshot.Position position)
-                    return result.getValue(position).map(value -> Values.Money.format(value, getClient().getBaseCurrency()))
-                                    .orElse(Messages.LabelXapaRulePending);
-                return null;
-            }
-
-            @Override
-            public Font getFont(Object element)
-            {
-                return element instanceof ClientPerformanceSnapshot.Category ? boldFont : null;
-            }
-        });
-        calculationColumns.addColumn(column);
+        // Existing layouts identify the accounting column by its original ID.
+        addXapaResultColumn("xapa-taxable-result", Messages.ColumnXapaAccountingResult, //$NON-NLS-1$
+                        Messages.ColumnXapaAccountingResult_Description, Basis.ACCOUNTING, boldFont);
+        addXapaResultColumn("xapa-taxable-income", Messages.ColumnXapaTaxableResult, //$NON-NLS-1$
+                        Messages.ColumnXapaTaxableResult_Description, Basis.TAXABLE, boldFont);
 
         calculationColumns.createColumns(true);
 
@@ -495,6 +477,36 @@ public class PerformanceView extends AbstractHistoricView
 
         hookContextMenu(calculation.getTree(), this::fillContextMenu);
         hookKeyListener();
+    }
+
+    private void addXapaResultColumn(String id, String label, String description, Basis basis, Font boldFont)
+    {
+        var column = new Column(id, label, SWT.RIGHT, 155);
+        column.setVisible(false);
+        column.setDescription(description);
+        column.setLabelProvider(new ColumnLabelProvider()
+        {
+            @Override
+            public String getText(Object element)
+            {
+                var provider = (PerformanceContentProvider) calculation.getContentProvider();
+                var result = provider.getXapaResult(basis);
+                if (element instanceof ClientPerformanceSnapshot.Category category)
+                    return result.getValue(category).map(value -> Values.Money.format(value, getClient().getBaseCurrency()))
+                                    .orElse(Messages.LabelXapaRulePending);
+                if (element instanceof ClientPerformanceSnapshot.Position position)
+                    return result.getValue(position).map(value -> Values.Money.format(value, getClient().getBaseCurrency()))
+                                    .orElse(Messages.LabelXapaRulePending);
+                return null;
+            }
+
+            @Override
+            public Font getFont(Object element)
+            {
+                return element instanceof ClientPerformanceSnapshot.Category ? boldFont : null;
+            }
+        });
+        calculationColumns.addColumn(column);
     }
 
     private void fillContextMenu(IMenuManager manager) // NOSONAR
@@ -993,12 +1005,12 @@ public class PerformanceView extends AbstractHistoricView
     {
         private ClientPerformanceSnapshot snapshot;
         private ClientPerformanceSnapshot.Category[] categories;
-        private XapaTaxableResult xapaTaxableResult;
+        private final Map<Basis, XapaTaxableResult> xapaResults = new EnumMap<>(Basis.class);
 
         @Override
         public void inputChanged(Viewer viewer, Object oldInput, Object newInput)
         {
-            xapaTaxableResult = null;
+            xapaResults.clear();
             if (newInput == null)
             {
                 this.snapshot = null;
@@ -1056,11 +1068,9 @@ public class PerformanceView extends AbstractHistoricView
             // no resources to dispose
         }
 
-        private XapaTaxableResult getXapaTaxableResult()
+        private XapaTaxableResult getXapaResult(Basis basis)
         {
-            if (xapaTaxableResult == null)
-                xapaTaxableResult = new XapaTaxableResult(snapshot);
-            return xapaTaxableResult;
+            return xapaResults.computeIfAbsent(basis, key -> new XapaTaxableResult(snapshot, key));
         }
 
         public ClientPerformanceSnapshot getSnapshot()

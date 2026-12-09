@@ -372,6 +372,8 @@ public class Messages extends NLS
     public static String ColumnWeight;
     public static String ColumnWeight_Description;
     public static String ColumnWKN;
+    public static String ColumnXapaAccountingResult;
+    public static String ColumnXapaAccountingResult_Description;
     public static String ColumnXapaTaxableResult;
     public static String ColumnXapaTaxableResult_Description;
     public static String ColumnYear;

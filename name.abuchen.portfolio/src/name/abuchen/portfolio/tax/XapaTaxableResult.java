@@ -27,6 +27,11 @@ import name.abuchen.portfolio.snapshot.filter.ReadOnlyClient;
 @SuppressWarnings("nls")
 public final class XapaTaxableResult
 {
+    public enum Basis
+    {
+        ACCOUNTING, TAXABLE
+    }
+
     public enum Rule
     {
         INCLUDE, LOSSES_ONLY, EXCLUDE
@@ -61,12 +66,19 @@ public final class XapaTaxableResult
 
     private static final AssetType UNCLASSIFIED = new AssetType("unclassified", Messages.LabelWithoutClassification);
 
+    private final Basis basis;
     private final Map<Category, Money> categories = new HashMap<>();
     private final Map<Position, Money> positions = new HashMap<>();
     private final Set<AssetType> configurableTypes = new HashSet<>();
 
     public XapaTaxableResult(ClientPerformanceSnapshot snapshot)
     {
+        this(snapshot, Basis.ACCOUNTING);
+    }
+
+    public XapaTaxableResult(ClientPerformanceSnapshot snapshot, Basis basis)
+    {
+        this.basis = basis;
         var client = ReadOnlyClient.unwrap(snapshot.getClient());
         var allocations = allocations(client);
         var zero = Money.of(snapshot.getValue(CategoryType.FINAL_VALUE).getCurrencyCode(), 0);
@@ -189,7 +201,7 @@ public final class XapaTaxableResult
             case "fcpi juridique", "fcpi juridiques", "opcvm", "etf", "obligation", "obligations", "action", "actions",
                             "devise / monétaire", "matière négociée en bourse (etc/etn)", "cryptoactif", "matières premières"
                             -> Optional.of(Rule.INCLUDE);
-            case "fcpi fiscal", "fcpi fiscaux" -> Optional.of(Rule.LOSSES_ONLY);
+            case "fcpi fiscal", "fcpi fiscaux" -> Optional.of(basis == Basis.TAXABLE ? Rule.EXCLUDE : Rule.LOSSES_ONLY);
             default -> {
                 configurableTypes.add(type);
                 yield type.getRule(client);
