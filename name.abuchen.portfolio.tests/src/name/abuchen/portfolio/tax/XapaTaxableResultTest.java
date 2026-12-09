@@ -54,6 +54,25 @@ public class XapaTaxableResultTest
     }
 
     @Test
+    public void calculationSplitsAnOddCentWithoutDoubleCounting()
+    {
+        var portfolio = new PortfolioBuilder(new AccountBuilder().addTo(client));
+        var security = holding(portfolio, 89.99);
+        type("FCPI fiscal").addAssignment(new Classification.Assignment(security, 5000));
+        type("OPCVM").addAssignment(new Classification.Assignment(security, 5000));
+        portfolio.addTo(client);
+        var snapshot = new ClientPerformanceSnapshot(client, new TestCurrencyConverter(), period);
+        var category = snapshot.getCategoryByType(CategoryType.CAPITAL_GAINS);
+        var result = new FundGainBreakdown(snapshot);
+        var detail = category.getPositions().iterator().next();
+        assertEquals(Money.of("EUR", -501), result.value(detail, FundGainBreakdown.Fund.FISCAL, true));
+        assertEquals(Money.of("EUR", -500), result.value(category, FundGainBreakdown.Fund.OPCVM, true));
+        org.junit.Assert.assertNull(result.value(detail, FundGainBreakdown.Fund.FISCAL, false));
+        org.junit.Assert.assertNull(result.value(snapshot.getCategoryByType(CategoryType.REALIZED_CAPITAL_GAINS),
+                        FundGainBreakdown.Fund.FISCAL, true));
+    }
+
+    @Test
     public void unrealizedGainsAreClassifiedPerPositionInTheSelectedPortfolio()
     {
         var account = new AccountBuilder().addTo(client);
@@ -81,6 +100,13 @@ public class XapaTaxableResultTest
             var result = new XapaTaxableResult(snapshot);
             var taxable = new XapaTaxableResult(snapshot, Basis.TAXABLE);
             var gains = snapshot.getCategoryByType(CategoryType.CAPITAL_GAINS);
+            var breakdown = new FundGainBreakdown(snapshot);
+            for (var fund : FundGainBreakdown.Fund.values())
+            {
+                boolean fiscalFund = fund == FundGainBreakdown.Fund.FISCAL;
+                assertEquals(Money.of("EUR", fiscalFund ? 50_00 : 10_00), breakdown.value(gains, fund, false));
+                assertEquals(Money.of("EUR", fiscalFund ? -20_00 : -4_00), breakdown.value(gains, fund, true));
+            }
             assertEquals(Money.of("EUR", 84_00), gains.getValuation());
             assertEquals(Money.of("EUR", 34_00), result.getValue(gains).orElseThrow());
             assertEquals(Money.of("EUR", 54_00), taxable.getValue(gains).orElseThrow());

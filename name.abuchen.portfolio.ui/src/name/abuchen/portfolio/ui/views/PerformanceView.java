@@ -58,6 +58,8 @@ import name.abuchen.portfolio.money.Values;
 import name.abuchen.portfolio.snapshot.ClientPerformanceSnapshot;
 import name.abuchen.portfolio.snapshot.GroupEarningsByAccount;
 import name.abuchen.portfolio.snapshot.filter.WithoutTaxesFilter;
+import name.abuchen.portfolio.tax.FundGainBreakdown;
+import name.abuchen.portfolio.tax.FundGainBreakdown.Fund;
 import name.abuchen.portfolio.tax.XapaTaxableResult;
 import name.abuchen.portfolio.tax.XapaTaxableResult.Basis;
 import name.abuchen.portfolio.ui.Images;
@@ -455,6 +457,13 @@ public class PerformanceView extends AbstractHistoricView
         addXapaResultColumn("xapa-taxable-income", Messages.ColumnXapaTaxableResult, //$NON-NLS-1$
                         Messages.ColumnXapaTaxableResult_Description, Basis.TAXABLE, boldFont);
 
+        addFundGainColumn(Fund.FISCAL, false, Messages.ColumnFiscalGain, boldFont);
+        addFundGainColumn(Fund.FISCAL, true, Messages.ColumnFiscalLoss, boldFont);
+        addFundGainColumn(Fund.LEGAL, false, Messages.ColumnLegalGain, boldFont);
+        addFundGainColumn(Fund.LEGAL, true, Messages.ColumnLegalLoss, boldFont);
+        addFundGainColumn(Fund.OPCVM, false, Messages.ColumnOpcvmGain, boldFont);
+        addFundGainColumn(Fund.OPCVM, true, Messages.ColumnOpcvmLoss, boldFont);
+
         calculationColumns.createColumns(true);
 
         calculation.getTree().setHeaderVisible(true);
@@ -477,6 +486,28 @@ public class PerformanceView extends AbstractHistoricView
 
         hookContextMenu(calculation.getTree(), this::fillContextMenu);
         hookKeyListener();
+    }
+
+    private void addFundGainColumn(Fund fund, boolean loss, String label, Font boldFont)
+    {
+        var column = new Column(fund.name() + (loss ? "-loss" : "-gain"), label, SWT.RIGHT, 105); //$NON-NLS-1$ //$NON-NLS-2$
+        column.setLabelProvider(new ColumnLabelProvider()
+        {
+            @Override
+            public String getText(Object element)
+            {
+                var provider = (PerformanceContentProvider) calculation.getContentProvider();
+                var value = provider.fundGains.value(element, fund, loss);
+                return value == null ? null : Values.Money.format(value, getClient().getBaseCurrency());
+            }
+
+            @Override
+            public Font getFont(Object element)
+            {
+                return element instanceof ClientPerformanceSnapshot.Category ? boldFont : null;
+            }
+        });
+        calculationColumns.addColumn(column);
     }
 
     private void addXapaResultColumn(String id, String label, String description, Basis basis, Font boldFont)
@@ -1003,6 +1034,7 @@ public class PerformanceView extends AbstractHistoricView
 
     private static class PerformanceContentProvider implements ITreeContentProvider
     {
+        private FundGainBreakdown fundGains;
         private ClientPerformanceSnapshot snapshot;
         private ClientPerformanceSnapshot.Category[] categories;
         private final Map<Basis, XapaTaxableResult> xapaResults = new EnumMap<>(Basis.class);
@@ -1013,11 +1045,13 @@ public class PerformanceView extends AbstractHistoricView
             xapaResults.clear();
             if (newInput == null)
             {
+                fundGains = null;
                 this.snapshot = null;
                 this.categories = new ClientPerformanceSnapshot.Category[0];
             }
             else if (newInput instanceof ClientPerformanceSnapshot s)
             {
+                fundGains = new FundGainBreakdown(s);
                 this.snapshot = s;
                 this.categories = snapshot.getCategories().toArray(new ClientPerformanceSnapshot.Category[0]);
             }

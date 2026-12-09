@@ -1,14 +1,14 @@
 name: Build Portfolio Performance Fork for macOS
 on:
   push:
-    branches: [release/0.91.0-r4]
+    branches: [release/0.91.0-r5]
   workflow_dispatch:
 permissions:
   contents: read
 
 jobs:
   mac:
-    runs-on: ${{ github.run_attempt == 1 && 'macos-15' || github.run_attempt == 2 && 'xcode-27' || 'macos-26' }}
+    runs-on: ${{ github.run_attempt == 1 && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
@@ -18,19 +18,19 @@ jobs:
       - name: Compile, test and sign
         run: |
           python3 tools/fork/rebuild-macos.py \
-            --release-file tools/fork/build-0.91.0-r4.json \
+            --release-file tools/fork/build-0.91.0-r5.json \
             --cache-dir "$RUNNER_TEMP/pp-cache" --output "$RUNNER_TEMP/pp-release"
       - name: Verify the version in the delivered application
         run: |
           cd "$RUNNER_TEMP/pp-release"
-          app=PortfolioPerformanceFork-0.91.0-r4.app
-          test "$(plutil -extract CFBundleDisplayName raw "$app/Contents/Info.plist")" = 'Portfolio Performance Fork 0.91.0-r4'
-          grep -Fx -- '-Dportfolio.forkVersion=0.91.0-r4' "$app/Contents/Eclipse/PortfolioPerformancePE.ini"
+          app=PortfolioPerformanceFork-0.91.0-r5.app
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Contents/Info.plist")" = 'Portfolio Performance Fork 0.91.0-r5'
+          grep -Fx -- '-Dportfolio.forkVersion=0.91.0-r5' "$app/Contents/Eclipse/PortfolioPerformancePE.ini"
           grep -Fx -- '-Dportfolio.vividBranding=true' "$app/Contents/Eclipse/PortfolioPerformancePE.ini"
           grep -Fx -- '-showsplash' "$app/Contents/Eclipse/PortfolioPerformancePE.ini"
           grep -Fx 'osgi.splashPath=platform:/base/branding' "$app/Contents/Eclipse/configuration/config.ini"
           "$app/Contents/runtime/bin/java" -Djava.awt.headless=true "$GITHUB_WORKSPACE/private-equity-product/VersionedSplash.java" \
-            "$GITHUB_WORKSPACE/fork-branding/splash.bmp" "$RUNNER_TEMP/expected-splash.bmp" 0.91.0-r4
+            "$GITHUB_WORKSPACE/fork-branding/splash.bmp" "$RUNNER_TEMP/expected-splash.bmp" 0.91.0-r5
           cmp "$RUNNER_TEMP/expected-splash.bmp" "$app/Contents/Eclipse/branding/splash.bmp"
           if cmp -s "$GITHUB_WORKSPACE/fork-branding/splash.bmp" "$app/Contents/Eclipse/branding/splash.bmp"; then exit 1; fi
           ui=$(find "$app/Contents/Eclipse/plugins" -name 'name.abuchen.portfolio.ui_0.91.0*.jar')
@@ -47,8 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/pp-release"
-          app=PortfolioPerformanceFork-0.91.0-r4.app
-          disk=PortfolioPerformanceFork-0.91.0-r4-mac-arm64.dmg
+          app=PortfolioPerformanceFork-0.91.0-r5.app
+          disk=PortfolioPerformanceFork-0.91.0-r5-mac-arm64.dmg
           stage=$(mktemp -d)
           mount=$(mktemp -d)
           ditto "$app" "$stage/$app"
@@ -64,17 +64,17 @@ jobs:
           shasum -a 256 "$disk" > Validation/DiskImage.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: PortfolioPerformanceFork-0.91.0-r4-mac-arm64
+          name: PortfolioPerformanceFork-0.91.0-r5-mac-arm64
           path: |
-            ${{ runner.temp }}/pp-release/PortfolioPerformanceFork-0.91.0-r4-mac-arm64.zip
-            ${{ runner.temp }}/pp-release/PortfolioPerformanceFork-0.91.0-r4-mac-arm64.dmg
+            ${{ runner.temp }}/pp-release/PortfolioPerformanceFork-0.91.0-r5-mac-arm64.zip
+            ${{ runner.temp }}/pp-release/PortfolioPerformanceFork-0.91.0-r5-mac-arm64.dmg
           if-no-files-found: error
           compression-level: 0
       - name: Retain the build and validation logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: validation-0.91.0-r4
+          name: validation-0.91.0-r5
           path: |
             ${{ runner.temp }}/pp-cache/logs
             ${{ runner.temp }}/pp-release/Validation/Rebuild.json
@@ -82,26 +82,26 @@ jobs:
 
   publish:
     needs: mac
-    if: github.repository == 'ndeber/portfolio' && github.ref == 'refs/heads/release/0.91.0-r4'
+    if: github.repository == 'ndeber/portfolio' && github.ref == 'refs/heads/release/0.91.0-r5'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: PortfolioPerformanceFork-0.91.0-r4-mac-arm64
+          name: PortfolioPerformanceFork-0.91.0-r5-mac-arm64
           path: release
       - uses: actions/download-artifact@v4
         with:
-          name: validation-0.91.0-r4
+          name: validation-0.91.0-r5
           path: evidence
       - name: Publish the verified Mac application
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          app=PortfolioPerformanceFork-0.91.0-r4-mac-arm64.zip
-          disk=PortfolioPerformanceFork-0.91.0-r4-mac-arm64.dmg
+          app=PortfolioPerformanceFork-0.91.0-r5-mac-arm64.zip
+          disk=PortfolioPerformanceFork-0.91.0-r5-mac-arm64.dmg
           report=$(find evidence -type f -name Rebuild.json)
           cp "$report" release/Rebuild.json
           cp "$(find evidence -type f -name DiskImage.sha256)" release/DiskImage.sha256
@@ -111,8 +111,8 @@ jobs:
           printf '%s  %s\n' "$(jq -r '.application_zip_sha256' Rebuild.json)" "$app" > SHA256SUMS.txt
           cat DiskImage.sha256 >> SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-          gh release create fork-0.91.0-r4 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title 'Portfolio Performance Fork 0.91.0-r4 — Mac Apple Silicon' \
-            --notes 'Performance → Positions ventile les gains et pertes latents des fonds fiscaux, des fonds juridiques et des OPCVM dans six colonnes. Le DMG contient l’application pour Mac Apple Silicon.' \
+          gh release create fork-0.91.0-r5 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title 'Portfolio Performance Fork 0.91.0-r5 — Mac Apple Silicon' \
+            --notes 'Performance → Calcul ventile les gains et pertes latents des fonds fiscaux, des fonds juridiques et des OPCVM dans six colonnes. Le DMG contient l’application pour Mac Apple Silicon.' \
             "$app" "$disk" Rebuild.json SHA256SUMS.txt
-          gh release edit fork-0.91.0-r4 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release edit fork-0.91.0-r5 --repo "$GITHUB_REPOSITORY" --draft=false --latest
