@@ -14,12 +14,50 @@ import name.abuchen.portfolio.junit.TaxonomyBuilder;
 import name.abuchen.portfolio.junit.TestCurrencyConverter;
 import name.abuchen.portfolio.model.Classification;
 import name.abuchen.portfolio.model.Client;
+import name.abuchen.portfolio.money.Values;
+import name.abuchen.portfolio.ui.views.trades.FundGainColumns.Fund;
 import name.abuchen.portfolio.snapshot.filter.PortfolioClientFilter;
 import name.abuchen.portfolio.snapshot.trades.TradeCollector;
 
 @SuppressWarnings("nls")
 public class TradeDetailsViewTotalsTest
 {
+    @Test
+    public void openGainsRespectSignWeightsAndAssetTypeGrouping() throws Exception
+    {
+        var client = new Client();
+        var security = new SecurityBuilder().addPrice("2025-01-01", Values.Quote.factorize(10)).addTo(client);
+        new PortfolioBuilder().buyPrice(security, "2024-01-01", 100, 8).addTo(client);
+        new PortfolioBuilder().buyPrice(security, "2024-01-01", 20, 12).addTo(client);
+        new PortfolioBuilder().buyPrice(security, "2024-01-01", 10, 4)
+                        .sellPrice(security, "2024-12-31", 10, 20).addTo(client);
+        var taxonomy = new TaxonomyBuilder().addClassification("FCPI fiscaux").addClassification("OPCVM").addTo(client);
+        taxonomy.setName("Type d’actif");
+        for (var c : taxonomy.getRoot().getChildren())
+            c.addAssignment(new Classification.Assignment(security, Classification.ONE_HUNDRED_PERCENT / 2));
+        var converter = new TestCurrencyConverter();
+        var trades = new TradeCollector(client, converter).collect(security);
+        for (var grouping : java.util.Arrays.asList(null, taxonomy))
+        {
+            var rows = TradeDetailsView.buildTableRows(trades, grouping, converter, true, false);
+            var gains = new FundGainColumns(client, grouping, trades, rows, converter);
+            var sum = rows.getLast();
+            for (var fund : List.of(Fund.FISCAL, Fund.OPCVM))
+            {
+                assertEquals(10000L, gains.value(sum, fund, false).getAmount());
+                assertEquals(-2000L, gains.value(sum, fund, true).getAmount());
+            }
+            assertEquals(0L, gains.value(sum, Fund.LEGAL, false).getAmount());
+            for (var row : rows)
+                if (row instanceof TradeElement e && e.isCategory())
+                {
+                    boolean fiscal = e.getClassification().getName().startsWith("FCPI");
+                    assertEquals(fiscal ? 10000L : 0L, gains.value(row, Fund.FISCAL, false).getAmount());
+                    assertEquals(fiscal ? 0L : -2000L, gains.value(row, Fund.OPCVM, true).getAmount());
+                }
+        }
+    }
+
     @Test
     public void ungroupedTotalUsesOnlyTradesInTheSelection() throws Exception
     {

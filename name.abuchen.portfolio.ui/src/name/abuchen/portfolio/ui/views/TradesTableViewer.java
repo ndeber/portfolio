@@ -56,6 +56,8 @@ import name.abuchen.portfolio.ui.views.columns.IsinColumn;
 import name.abuchen.portfolio.ui.views.columns.NameColumn;
 import name.abuchen.portfolio.ui.views.columns.SymbolColumn;
 import name.abuchen.portfolio.ui.views.columns.WknColumn;
+import name.abuchen.portfolio.ui.views.trades.FundGainColumns;
+import name.abuchen.portfolio.ui.views.trades.FundGainColumns.Fund;
 import name.abuchen.portfolio.ui.views.trades.TradeElement;
 import name.abuchen.portfolio.util.TextUtil;
 
@@ -71,6 +73,7 @@ public class TradesTableViewer
     private TableViewer trades;
     private ShowHideColumnHelper support;
     private Font boldFont;
+    private FundGainColumns fundGains;
 
     public TradesTableViewer(AbstractFinanceView view)
     {
@@ -598,6 +601,16 @@ public class TradesTableViewer
         column.setSorter(ColumnViewerSorter.create(toComparable(profitLoss)));
         support.addColumn(column);
 
+        if (viewMode == ViewMode.MULTIPLE_SECURITIES)
+        {
+            addFundColumn(support, Fund.FISCAL, false, Messages.ColumnFiscalGain);
+            addFundColumn(support, Fund.FISCAL, true, Messages.ColumnFiscalLoss);
+            addFundColumn(support, Fund.LEGAL, false, Messages.ColumnLegalGain);
+            addFundColumn(support, Fund.LEGAL, true, Messages.ColumnLegalLoss);
+            addFundColumn(support, Fund.OPCVM, false, Messages.ColumnOpcvmGain);
+            addFundColumn(support, Fund.OPCVM, true, Messages.ColumnOpcvmLoss);
+        }
+
         column = new Column("gpl", Messages.ColumnGrossProfitLoss, SWT.RIGHT, 80); //$NON-NLS-1$
         column.setGroupLabel(Messages.ColumnProfitLoss);
         column.setMenuLabel(Messages.ColumnGrossProfitLoss + " (" + CostMethod.FIFO.getLabel() + ")"); //$NON-NLS-1$ //$NON-NLS-2$
@@ -899,6 +912,21 @@ public class TradesTableViewer
                 super.dispose();
             }
         };
+    }
+
+    private void addFundColumn(ShowHideColumnHelper columns, Fund fund, boolean loss, String label)
+    {
+        var column = new Column(fund.name() + (loss ? "-loss" : "-gain"), label, SWT.RIGHT, 100); //$NON-NLS-1$ //$NON-NLS-2$
+        column.setGroupLabel(Messages.ColumnUnrealizedCapitalGains);
+        Function<Object, Money> value = row -> fundGains == null ? null : fundGains.value(row, fund, loss);
+        column.setLabelProvider(withBoldFont(new MoneyColorLabelProvider(value, view.getClient())));
+        column.setSorter(ColumnViewerSorter.create(toComparable(value)));
+        columns.addColumn(column);
+    }
+
+    public void setFundGainColumns(FundGainColumns gains)
+    {
+        this.fundGains = gains;
     }
 
     public void setInput(List<?> items)

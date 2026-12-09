@@ -285,6 +285,12 @@ public class Messages extends NLS
     public static String ColumnPortfolio;
     public static String ColumnPreviousClose;
     public static String ColumnPreviousPrice;
+    public static String ColumnFiscalGain;
+    public static String ColumnFiscalLoss;
+    public static String ColumnLegalGain;
+    public static String ColumnLegalLoss;
+    public static String ColumnOpcvmGain;
+    public static String ColumnOpcvmLoss;
     public static String ColumnProfitLoss;
     public static String ColumnProfitLossBaseCurrency;
     public static String ColumnProfitLossFIFO_Description;

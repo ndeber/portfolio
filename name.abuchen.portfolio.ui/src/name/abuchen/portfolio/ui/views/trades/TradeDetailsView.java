@@ -261,6 +261,7 @@ public final class TradeDetailsView extends AbstractFinanceView
                 var finalTableInput = buildTableRows(trades, jobTaxonomy, jobConverter, hideTotalsAtTheTopJob,
                                 hideTotalsAtTheBottomJob);
 
+                var gains = new FundGainColumns(getClient(), jobTaxonomy, trades, finalTableInput, jobConverter);
                 List<TradeCollectorException> errors = data.getErrors();
 
                 if (monitor != null && monitor.isCanceled())
@@ -270,7 +271,7 @@ public final class TradeDetailsView extends AbstractFinanceView
                 if (display == null || display.isDisposed())
                     return Status.CANCEL_STATUS;
 
-                display.asyncExec(() -> applyJobResult(this, finalTableInput, errors));
+                display.asyncExec(() -> applyJobResult(this, finalTableInput, gains, errors));
 
                 return Status.OK_STATUS;
             }
@@ -766,7 +767,7 @@ public final class TradeDetailsView extends AbstractFinanceView
         currentUpdateJob.schedule();
     }
 
-    private void applyJobResult(Job job, List<?> finalTableInput, List<TradeCollectorException> errors)
+    private void applyJobResult(Job job, List<?> finalTableInput, FundGainColumns gains, List<TradeCollectorException> errors)
     {
         if (currentUpdateJob != job)
             return;
@@ -782,6 +783,7 @@ public final class TradeDetailsView extends AbstractFinanceView
         if (control == null || control.isDisposed())
             return;
 
+        table.setFundGainColumns(gains);
         table.setInput(finalTableInput);
         updateToolbarErrors(errors);
         control.setCursor(null);
