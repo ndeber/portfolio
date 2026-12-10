@@ -400,6 +400,8 @@ public enum WidgetFactory
 
     TRADES_BASIC_STATISTICS(Messages.LabelTradesBasicStatistics, Messages.LabelTrades, TradesWidget::new),
 
+    TRADES_PERIOD_TOTALS(Messages.LabelTradePeriodTotals, Messages.LabelTrades, TradePeriodTotalsWidget::new),
+
     TRADES_PROFIT_LOSS(Messages.LabelTradesProfitLoss, Messages.LabelTrades, TradesProfitLossWidget::new),
 
     TRADES_AVERAGE_HOLDING_PERIOD(Messages.LabelAverageHoldingPeriod, Messages.LabelTrades,

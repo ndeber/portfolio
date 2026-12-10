@@ -1,6 +1,6 @@
 {
   "name": "Vivid PE",
-  "revision": 5,
+  "revision": 6,
   "icon": "app.icns",
   "javaProperties": {
     "portfolio.vividBranding": "true"

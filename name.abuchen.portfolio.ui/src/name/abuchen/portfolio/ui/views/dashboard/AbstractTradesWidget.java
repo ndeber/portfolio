@@ -41,7 +41,7 @@ import name.abuchen.portfolio.util.TextUtil;
 /* package */ abstract class AbstractTradesWidget extends WidgetDelegate<Input>
 {
     @Inject
-    private PortfolioPart part;
+    protected PortfolioPart part;
 
     protected Label title;
     protected StyledLabel indicator;
@@ -70,10 +70,7 @@ import name.abuchen.portfolio.util.TextUtil;
         title.setText(TextUtil.tooltip(getWidget().getLabel()));
         GridDataFactory.fillDefaults().grab(true, false).span(2, 1).applyTo(title);
 
-        indicator = new StyledLabel(container, SWT.NONE);
-        indicator.setData(UIConstants.CSS.CLASS_NAME, UIConstants.CSS.KPI);
-        indicator.setText(""); //$NON-NLS-1$
-        GridDataFactory.fillDefaults().grab(true, false).applyTo(indicator);
+        createIndicator(container);
 
         ImageHyperlink button = new ImageHyperlink(container, SWT.NONE);
         button.setImage(Images.VIEW_SHARE.image());
@@ -91,6 +88,19 @@ import name.abuchen.portfolio.util.TextUtil;
         return container;
     }
 
+    protected void createIndicator(Composite container)
+    {
+        indicator = new StyledLabel(container, SWT.NONE);
+        indicator.setData(UIConstants.CSS.CLASS_NAME, UIConstants.CSS.KPI);
+        indicator.setText(""); //$NON-NLS-1$
+        GridDataFactory.fillDefaults().grab(true, false).applyTo(indicator);
+    }
+
+    protected TradeGrouping tradeGrouping()
+    {
+        return TradeGrouping.COMBINED;
+    }
+
     @Override
     public Control getTitleControl()
     {
@@ -102,7 +112,9 @@ import name.abuchen.portfolio.util.TextUtil;
     {
         Interval interval = get(ReportingPeriodConfig.class).getReportingPeriod().toInterval(LocalDate.now());
         ClientFilter clientFilter = get(ClientFilterConfig.class).getSelectedFilter();
-        CacheKey key = new CacheKey(TradeCollector.class, useSecurityCurrency(), clientFilter, interval);
+        var grouping = tradeGrouping();
+        boolean securityCurrency = useSecurityCurrency();
+        CacheKey key = new CacheKey(TradeCollector.class, securityCurrency, grouping, clientFilter, interval);
 
         return () -> {
             TradeDetailsView.Input input = (TradeDetailsView.Input) getDashboardData().getCache().computeIfAbsent(key,
@@ -121,13 +133,11 @@ import name.abuchen.portfolio.util.TextUtil;
                                     try
                                     {
                                         var converter = getDashboardData().getCurrencyConverter();
-                                        if (useSecurityCurrency() && s.getCurrencyCode() != null)
+                                        if (securityCurrency && s.getCurrencyCode() != null)
                                             converter = converter.with(s.getCurrencyCode());
 
-                                        // the widgets do not offer the trade
-                                        // grouping to the user
                                         var collector = new TradeCollector(filteredClient, converter,
-                                                        TradeGrouping.COMBINED, snapshotCache);
+                                                        grouping, snapshotCache);
                                         trades.addAll(collector.collect(s));
                                     }
                                     catch (TradeCollectorException error)
@@ -136,8 +146,8 @@ import name.abuchen.portfolio.util.TextUtil;
                                     }
                                 });
 
-                                return new TradeDetailsView.Input(interval, trades, errors, useSecurityCurrency(),
-                                                TradeGrouping.COMBINED);
+                                return new TradeDetailsView.Input(interval, trades, errors, securityCurrency,
+                                                grouping);
                             });
 
             // filter trades on the *cached* result (which includes all trades)

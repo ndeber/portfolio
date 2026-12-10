@@ -318,6 +318,11 @@ public class Trade implements Adaptable
         return portfolio instanceof ReadOnlyPortfolio p ? p.unwrap() : portfolio;
     }
 
+    public boolean isOpenOrClosedDuring(Interval interval)
+    {
+        return end == null || interval.contains(end);
+    }
+
     public Optional<LocalDateTime> getEnd()
     {
         return Optional.ofNullable(end);

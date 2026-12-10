@@ -1,5 +1,6 @@
 package name.abuchen.portfolio.ui.views.trades;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -59,6 +60,7 @@ import name.abuchen.portfolio.ui.util.ClientFilterDropDown;
 import name.abuchen.portfolio.ui.util.ContextMenu;
 import name.abuchen.portfolio.ui.util.DropDown;
 import name.abuchen.portfolio.ui.util.LabelOnly;
+import name.abuchen.portfolio.ui.util.ReportingPeriodDropDown;
 import name.abuchen.portfolio.ui.util.SimpleAction;
 import name.abuchen.portfolio.ui.util.TableViewerCSVExporter;
 import name.abuchen.portfolio.ui.util.action.MenuContribution;
@@ -193,6 +195,7 @@ public final class TradeDetailsView extends AbstractFinanceView
     {
         private final Input preselectedInput;
         private final boolean useSecCurrency;
+        private final Interval interval;
         private final TradeGrouping jobGrouping;
         private final CurrencyConverter jobConverter;
         private final Client jobFilteredClient;
@@ -205,13 +208,14 @@ public final class TradeDetailsView extends AbstractFinanceView
         private final boolean hideTotalsAtTheTopJob;
         private final boolean hideTotalsAtTheBottomJob;
 
-        UpdateTradesJob(Input preselectedInput, boolean useSecCurrency, TradeGrouping grouping,
+        UpdateTradesJob(Input preselectedInput, Interval interval, boolean useSecCurrency, TradeGrouping grouping,
                         CurrencyConverter converter, Client filteredClient, boolean onlyOpen, boolean onlyClosed,
                         boolean onlyProfitable, boolean onlyLossMaking, Pattern filterPattern, Taxonomy taxonomy,
                         boolean hideTotalsAtTheTop, boolean hideTotalsAtTheBottom)
         {
             super(Messages.LabelTrades);
             this.preselectedInput = preselectedInput;
+            this.interval = interval;
             this.useSecCurrency = useSecCurrency;
             this.jobGrouping = grouping;
             this.jobConverter = converter;
@@ -242,6 +246,8 @@ public final class TradeDetailsView extends AbstractFinanceView
 
                 Stream<Trade> filteredTrades = data.getTrades().stream();
 
+                if (preselectedInput == null)
+                    filteredTrades = filteredTrades.filter(t -> t.isOpenOrClosedDuring(interval));
                 if (onlyClosed)
                     filteredTrades = filteredTrades.filter(Trade::isClosed);
                 if (onlyOpen)
@@ -304,6 +310,7 @@ public final class TradeDetailsView extends AbstractFinanceView
 
     private Input input;
 
+    private ReportingPeriodDropDown periodSelector;
     private ClientFilterDropDown clientFilterDropDown;
     private CurrencyConverter converter;
     private TradesTableViewer table;
@@ -368,7 +375,7 @@ public final class TradeDetailsView extends AbstractFinanceView
      * Returns the input grouping for preselected trades, otherwise the stored
      * preference.
      */
-    /* package */ static TradeGrouping determineGrouping(Input preselectedInput, IPreferenceStore preferences)
+    public static TradeGrouping determineGrouping(Input preselectedInput, IPreferenceStore preferences)
     {
         return preselectedInput != null ? preselectedInput.getGrouping()
                         : TradeGrouping.fromString(preferences.getString(PREF_TRADE_GROUPING));
@@ -385,12 +392,17 @@ public final class TradeDetailsView extends AbstractFinanceView
     {
         // read preferences only if not preselected by the setTrades method
         if (usePreselectedTrades.isFalse())
-            useSecurityCurrency = preferences.getBoolean(this.getClass().getSimpleName() + PREF_USE_SECURITY_CURRENCY);
+            useSecurityCurrency = usesSecurityCurrency(preferences);
 
         grouping = determineGrouping(usePreselectedTrades.isTrue() ? input : null, preferences);
 
         hideTotalsAtTheTop = preferences.getBoolean(PREF_HIDE_TOTALS_TOP);
         hideTotalsAtTheBottom = preferences.getBoolean(PREF_HIDE_TOTALS_BOTTOM);
+    }
+
+    public static boolean usesSecurityCurrency(IPreferenceStore preferences)
+    {
+        return preferences.getBoolean(TradeDetailsView.class.getSimpleName() + PREF_USE_SECURITY_CURRENCY);
     }
 
     @PostConstruct
@@ -438,6 +450,8 @@ public final class TradeDetailsView extends AbstractFinanceView
     @Override
     protected void addButtons(ToolBarManager toolBarManager)
     {
+        periodSelector = new ReportingPeriodDropDown(getPart(), this::update);
+        toolBarManager.add(periodSelector);
         addSearchButton(toolBarManager);
 
         toolBarManager.add(new Separator());
@@ -524,6 +538,10 @@ public final class TradeDetailsView extends AbstractFinanceView
     private void updateClientFilterEnablement()
     {
         clientFilterDropDown.setEnabled(usePreselectedTrades.isFalse());
+        periodSelector.setEnabled(usePreselectedTrades.isFalse());
+        var interval = usePreselectedTrades.isTrue() && input != null ? input.getInterval() : null;
+        periodSelector.setLabel(interval != null ? interval.toString() : periodSelector.getSelectedPeriod().toString());
+        periodSelector.setToolTip(interval != null ? interval.toString() : periodSelector.getSelectedPeriod().toInterval(LocalDate.now()).toString());
     }
 
     private void updateFilterButtonImage(DropDown dropDown)
@@ -758,7 +776,8 @@ public final class TradeDetailsView extends AbstractFinanceView
                         : clientFilterDropDown.getSelectedFilter().filter(getClient());
         setToContext(UIConstants.Context.FILTERED_CLIENT, filteredClient);
 
-        currentUpdateJob = new UpdateTradesJob(preselectedInput, this.useSecurityCurrency, this.grouping,
+        currentUpdateJob = new UpdateTradesJob(preselectedInput, periodSelector.getSelectedPeriod().toInterval(LocalDate.now()),
+                        this.useSecurityCurrency, this.grouping,
                         this.converter, filteredClient, this.onlyOpen.isTrue(), this.onlyClosed.isTrue(),
                         this.onlyProfitable.isTrue(), this.onlyLossMaking.isTrue(), this.filterPattern, this.taxonomy,
                         this.hideTotalsAtTheTop, this.hideTotalsAtTheBottom);
